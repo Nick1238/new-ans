@@ -1,0 +1,56 @@
+project: newans
+project_name: newans
+project_user: newans
+project_group: newans
+project_domain: new-ans.local
+project_ip: 192.168.33.10
+
+app_port: 8000
+service_name: "{{ project_name }}-app"
+
+postgres_db: newans_db
+postgres_user: user
+postgres_password: "1234"
+
+deploy_root: "/var/www/{{ project_name }}/ss"
+releases_path: "{{ deploy_root }}/releases"
+current_path: "{{ deploy_root }}/current"
+shared_path: "{{ deploy_root }}/shared"
+shared_env_path: "{{ shared_path }}/config/.env"
+shared_logs_path: "{{ shared_path }}/logs"
+shared_uploads_path: "{{ shared_path }}/public/uploads"
+shared_static_path: "{{ shared_path }}/public/static"
+
+pyenv_root: "/home/{{ project_user }}/.pyenv"
+python_version: "3.14.0"
+
+nginx_cache_dirs:
+  - /var/cache/nginx/app
+
+base_packages:
+  - apt-transport-https
+  - ca-certificates
+  - curl
+  - git
+  - gnupg
+  - lsb-release
+  - rsync
+  - software-properties-common
+  - build-essential
+  - libssl-dev
+  - zlib1g-dev
+  - libbz2-dev
+  - libreadline-dev
+  - libsqlite3-dev
+  - libncursesw5-dev
+  - xz-utils
+  - tk-dev
+  - libxml2-dev
+  - libxmlsec1-dev
+  - libffi-dev
+  - liblzma-dev
+  - python3-pip
+  - python3-venv
+  - postgresql
+  - postgresql-contrib
+  - libpq-dev
