@@ -1,94 +1,32 @@
 ---
-- name: Deploy Django application into VM
+- name: Deploy Django application
   hosts: local
-  become: true
+  remote_user: "{{ project_user }}"
 
-  pre_tasks:
-    - name: Freeze release name for this deploy
-      ansible.builtin.set_fact:
-        release_name: "{{ ansible_facts['date_time']['date'] }}-{{ ansible_facts['date_time']['hour'] }}{{ ansible_facts['date_time']['minute'] }}{{ ansible_facts['date_time']['second'] }}"
-        tmp_dir: "{{ releases_path }}/{{ ansible_facts['date_time']['date'] }}-{{ ansible_facts['date_time']['hour'] }}{{ ansible_facts['date_time']['minute'] }}{{ ansible_facts['date_time']['second'] }}"
-
-    - name: Check whether local .env exists
-      ansible.builtin.stat:
-        path: "{{ playbook_dir }}/../.env"
-      delegate_to: localhost
-      become: false
-      register: local_env_file
-
-    - name: Ensure shared directories exist
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: directory
-        owner: "{{ project_user }}"
-        group: "{{ project_group }}"
-        mode: "0755"
-      loop:
-        - "{{ deploy_root }}"
-        - "{{ releases_path }}"
-        - "{{ shared_path }}"
-        - "{{ shared_path }}/config"
-        - "{{ shared_logs_path }}"
-        - "{{ shared_uploads_path }}"
-        - "{{ shared_static_path }}"
-
-    - name: Copy local environment file into shared config
-      ansible.builtin.copy:
-        src: "{{ playbook_dir }}/../.env"
-        dest: "{{ shared_env_path }}"
-        owner: "{{ project_user }}"
-        group: "{{ project_group }}"
-        mode: "0600"
-      when: local_env_file.stat.exists
+  vars:
+    ansible_user: "{{ project_user }}"
+    ansible_ssh_private_key_file: "{{ lookup('ansible.builtin.env', 'HOME') }}/.ssh/id_ed25519"
+    tmp_dir: "{{ releases_path }}/{{ ansible_facts['date_time']['date'] }}-{{ ansible_facts['date_time']['hour'] }}{{ ansible_facts['date_time']['minute'] }}{{ ansible_facts['date_time']['second'] }}"
 
   tasks:
     - name: Create release directory
       ansible.builtin.file:
         path: "{{ tmp_dir }}"
         state: directory
-        owner: "{{ project_user }}"
-        group: "{{ project_group }}"
         mode: "0755"
 
-    - name: Copy project source
+    - name: Copy project src
       ansible.posix.synchronize:
         src: "{{ playbook_dir }}/../"
         dest: "{{ tmp_dir }}/"
-        rsync_path: "sudo -n rsync"
         rsync_opts:
           - "--exclude=.git"
           - "--exclude=.vagrant"
           - "--exclude=.venv"
-          - "--exclude=deploy.yml"
           - "--exclude=ansible"
-      delegate_to: localhost
-      become: false
+          - "--exclude=deploy.yml"
 
-    - name: Ensure release ownership
-      ansible.builtin.file:
-        path: "{{ tmp_dir }}"
-        state: directory
-        owner: "{{ project_user }}"
-        group: "{{ project_group }}"
-        recurse: true
-
-    - name: Ensure release directory still exists after sync
-      ansible.builtin.file:
-        path: "{{ tmp_dir }}"
-        state: directory
-        owner: "{{ project_user }}"
-        group: "{{ project_group }}"
-        mode: "0755"
-
-    - name: Write python version file
-      ansible.builtin.copy:
-        content: "{{ python_version }}\n"
-        dest: "{{ tmp_dir }}/.python-version"
-        owner: "{{ project_user }}"
-        group: "{{ project_group }}"
-        mode: "0644"
-
-    - name: Make symlink for env file
+    - name: Make symlink for env
       ansible.builtin.file:
         src: "{{ shared_env_path }}"
         dest: "{{ tmp_dir }}/.env"
@@ -104,124 +42,93 @@
 
     - name: Make symlink for logs
       ansible.builtin.file:
-        src: "{{ shared_logs_path }}"
+        src: "{{ shared_path }}/logs"
         dest: "{{ tmp_dir }}/logs"
         state: link
         force: true
 
-    - name: Install Python version
-      ansible.builtin.command:
-        argv:
-          - sudo
-          - -u
-          - "{{ project_user }}"
-          - env
-          - "HOME=/home/{{ project_user }}"
-          - "PYENV_ROOT={{ pyenv_root }}"
-          - "PATH={{ pyenv_root }}/bin:/usr/local/bin:/usr/bin:/bin"
-          - "{{ pyenv_root }}/bin/pyenv"
-          - install
-          - -s
-          - "{{ python_version }}"
-      args:
-        chdir: "/home/{{ project_user }}"
-
-    - name: Install Poetry
-      ansible.builtin.shell: >-
-        sudo -u {{ project_user }} env HOME=/home/{{ project_user }}
-        PATH=/home/{{ project_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin
-        sh -lc 'command -v poetry >/dev/null 2>&1 || curl -sSL https://install.python-poetry.org | python3 -'
+    - name: Install python version
+      ansible.builtin.shell: |
+        export PYENV_ROOT="{{ pyenv_root }}"
+        export PATH="$PYENV_ROOT/bin:$PATH"
+        eval "$(pyenv init -)"
+        pyenv install -s {{ python_version }}
       args:
         executable: /bin/bash
         chdir: "/home/{{ project_user }}"
 
-    - name: Select Python interpreter for Poetry
-      ansible.builtin.command:
-        argv:
-          - sudo
-          - -u
-          - "{{ project_user }}"
-          - env
-          - "HOME=/home/{{ project_user }}"
-          - "PATH=/home/{{ project_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin"
-          - "POETRY_VIRTUALENVS_IN_PROJECT=1"
-          - "/home/{{ project_user }}/.local/bin/poetry"
-          - env
-          - use
-          - "{{ pyenv_root }}/versions/{{ python_version }}/bin/python"
+    - name: Install poetry
+      ansible.builtin.shell: |
+        export PATH="$HOME/.local/bin:$PATH"
+        which poetry || curl -sSL https://install.python-poetry.org | python3 -
       args:
-        chdir: "{{ tmp_dir }}"
+        executable: /bin/bash
 
     - name: Install project dependencies
-      ansible.builtin.command:
-        argv:
-          - sudo
-          - -u
-          - "{{ project_user }}"
-          - env
-          - "HOME=/home/{{ project_user }}"
-          - "PATH=/home/{{ project_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin"
-          - "POETRY_VIRTUALENVS_IN_PROJECT=1"
-          - "/home/{{ project_user }}/.local/bin/poetry"
-          - install
-          - --no-root
+      ansible.builtin.shell: |
+        export PYENV_ROOT="{{ pyenv_root }}"
+        export PATH="$PYENV_ROOT/bin:$HOME/.local/bin:$PATH"
+        eval "$(pyenv init -)"
+        export POETRY_VIRTUALENVS_IN_PROJECT=1
+        poetry env use "$PYENV_ROOT/versions/{{ python_version }}/bin/python"
+        poetry install --no-root
       args:
+        executable: /bin/bash
         chdir: "{{ tmp_dir }}"
 
     - name: Run migrations
-      ansible.builtin.command:
-        argv:
-          - sudo
-          - -u
-          - "{{ project_user }}"
-          - env
-          - "HOME=/home/{{ project_user }}"
-          - "PATH=/home/{{ project_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin"
-          - "/home/{{ project_user }}/.local/bin/poetry"
-          - run
-          - python
-          - manage.py
-          - migrate
+      ansible.builtin.shell: |
+        export PATH="$HOME/.local/bin:$PATH"
+        poetry run python manage.py migrate
       args:
+        executable: /bin/bash
         chdir: "{{ tmp_dir }}"
 
-    - name: Collect static files
-      ansible.builtin.command:
-        argv:
-          - sudo
-          - -u
-          - "{{ project_user }}"
-          - env
-          - "HOME=/home/{{ project_user }}"
-          - "PATH=/home/{{ project_user }}/.local/bin:/usr/local/bin:/usr/bin:/bin"
-          - "/home/{{ project_user }}/.local/bin/poetry"
-          - run
-          - python
-          - manage.py
-          - collectstatic
-          - --noinput
+    - name: Collect static
+      ansible.builtin.shell: |
+        export PATH="$HOME/.local/bin:$PATH"
+        poetry run python manage.py collectstatic --noinput
       args:
+        executable: /bin/bash
         chdir: "{{ tmp_dir }}"
 
-    - name: Update current symlink
+    - name: Remove old current symlink
+      ansible.builtin.file:
+        path: "{{ current_path }}"
+        state: absent
+
+    - name: Make symlink for new current
       ansible.builtin.file:
         src: "{{ tmp_dir }}"
         dest: "{{ current_path }}"
         state: link
-        force: true
-        owner: "{{ project_user }}"
-        group: "{{ project_group }}"
 
-    - name: Restart app service
-      ansible.builtin.systemd_service:
-        name: "{{ service_name }}"
-        state: restarted
-        daemon_reload: true
+    - name: Remove old symlink for virtualenv
+      ansible.builtin.file:
+        path: "{{ shared_path }}/.venv"
+        state: absent
 
-    - name: Remove old releases
+    - name: Make symlink for virtualenv
+      ansible.builtin.file:
+        src: "{{ tmp_dir }}/.venv"
+        dest: "{{ shared_path }}/.venv"
+        state: link
+
+    - name: Reload systemd
+      ansible.builtin.shell: sudo systemctl daemon-reload
+
+    - name: Enable gunicorn service
+      ansible.builtin.shell: sudo systemctl enable gunicorn.service
+
+    - name: Restart gunicorn service
+      ansible.builtin.shell: sudo systemctl restart gunicorn.service
+
+    - name: Reload nginx service
+      ansible.builtin.shell: sudo systemctl reload nginx.service
+
+    - name: Delete prevs deploys
       ansible.builtin.shell: |
-        cd {{ releases_path }}
-        current="$(readlink -f {{ current_path }})"
-        find "$PWD" -mindepth 1 -maxdepth 1 -type d ! -path "$current" -exec rm -rf {} +
+        CURRENT="$(readlink -f {{ current_path }})"
+        find "{{ releases_path }}" -mindepth 1 -maxdepth 1 -type d ! -path "$CURRENT" -exec rm -rf {} +
       args:
         executable: /bin/bash

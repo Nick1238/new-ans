@@ -5,8 +5,9 @@ project_group: newans
 project_domain: new-ans.local
 project_ip: 192.168.33.10
 
-app_port: 8000
-service_name: "{{ project_name }}-app"
+project_user_password: "newans-temp-password"
+guru_user: r2d2
+guru_user_password: "r2d2-temp-password"
 
 postgres_db: newans_db
 postgres_user: user
@@ -17,40 +18,34 @@ releases_path: "{{ deploy_root }}/releases"
 current_path: "{{ deploy_root }}/current"
 shared_path: "{{ deploy_root }}/shared"
 shared_env_path: "{{ shared_path }}/config/.env"
-shared_logs_path: "{{ shared_path }}/logs"
 shared_uploads_path: "{{ shared_path }}/public/uploads"
-shared_static_path: "{{ shared_path }}/public/static"
 
 pyenv_root: "/home/{{ project_user }}/.pyenv"
 python_version: "3.14.0"
 
-nginx_cache_dirs:
-  - /var/cache/nginx/app
+gunicorn_socket: "{{ current_path }}/{{ project_name }}.sock"
+gunicorn_workers: 2
+gunicorn_timeout: 600
 
 base_packages:
-  - apt-transport-https
+  - build-essential
   - ca-certificates
   - curl
   - git
-  - gnupg
-  - lsb-release
-  - rsync
-  - software-properties-common
-  - build-essential
-  - libssl-dev
-  - zlib1g-dev
   - libbz2-dev
-  - libreadline-dev
-  - libsqlite3-dev
-  - libncursesw5-dev
-  - xz-utils
-  - tk-dev
-  - libxml2-dev
-  - libxmlsec1-dev
   - libffi-dev
   - liblzma-dev
+  - libncursesw5-dev
+  - libpq-dev
+  - libreadline-dev
+  - libsqlite3-dev
+  - libssl-dev
+  - libxml2-dev
+  - libxmlsec1-dev
+  - lsb-release
   - python3-pip
   - python3-venv
-  - postgresql
-  - postgresql-contrib
-  - libpq-dev
+  - rsync
+  - tk-dev
+  - xz-utils
+  - zlib1g-dev
