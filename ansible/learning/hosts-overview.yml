@@ -1,0 +1,51 @@
+---
+- name: Inspect the local inventory group
+  hosts: local
+  gather_facts: false
+
+  tasks:
+    - name: Show current host and its groups
+      ansible.builtin.debug:
+        msg:
+          - "inventory_hostname={{ inventory_hostname }}"
+          - "group_names={{ group_names }}"
+
+    - name: Show all hosts known to inventory
+      ansible.builtin.debug:
+        var: groups["all"]
+
+    - name: Show project variables inherited by the host
+      ansible.builtin.debug:
+        msg:
+          - "project_name={{ project_name }}"
+          - "project_user={{ project_user }}"
+          - "project_ip={{ project_ip }}"
+
+- name: Inspect the secondary inventory group
+  hosts: secondary
+  gather_facts: false
+
+  tasks:
+    - name: Show secondary host and its groups
+      ansible.builtin.debug:
+        msg:
+          - "inventory_hostname={{ inventory_hostname }}"
+          - "group_names={{ group_names }}"
+
+- name: Demonstrate the parent lab group
+  hosts: lab
+  gather_facts: false
+
+  tasks:
+    - name: Show host selected by the lab group
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} matched hosts=lab"
+
+- name: Demonstrate the all host pattern
+  hosts: all
+  gather_facts: false
+
+  tasks:
+    - name: Show host selected by the all pattern
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} matched hosts=all"

@@ -1,0 +1,55 @@
+---
+- name: Start PostgreSQL
+  ansible.builtin.service:
+    name: postgresql
+    enabled: true
+    state: started
+  tags:
+    - postgres
+    - database
+
+- name: Create PostgreSQL role
+  ansible.builtin.command:
+    argv:
+      - sudo
+      - -u
+      - postgres
+      - createuser
+      - --login
+      - "{{ postgres_user }}"
+  failed_when: false
+  changed_when: false
+  tags:
+    - postgres
+    - database
+
+- name: Set PostgreSQL role password
+  ansible.builtin.command:
+    argv:
+      - sudo
+      - -u
+      - postgres
+      - psql
+      - -c
+      - "ALTER ROLE \"{{ postgres_user }}\" WITH PASSWORD '{{ postgres_password }}';"
+  changed_when: false
+  no_log: true
+  tags:
+    - postgres
+    - database
+
+- name: Create PostgreSQL database
+  ansible.builtin.command:
+    argv:
+      - sudo
+      - -u
+      - postgres
+      - createdb
+      - -O
+      - "{{ postgres_user }}"
+      - "{{ postgres_db }}"
+  failed_when: false
+  changed_when: false
+  tags:
+    - postgres
+    - database

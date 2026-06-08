@@ -1,0 +1,9 @@
+---
+project_user: newans
+project_group: newans
+project_user_password: "newans-temp-password"
+
+guru_user: r2d2
+guru_user_password: "r2d2-temp-password"
+
+ssh_public_key_path: "{{ lookup('ansible.builtin.env', 'HOME') }}/.ssh/id_ed25519.pub"

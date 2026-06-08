@@ -1,0 +1,4 @@
+---
+gunicorn_socket: "{{ current_path }}/{{ project_name }}.sock"
+gunicorn_workers: 2
+gunicorn_timeout: 600

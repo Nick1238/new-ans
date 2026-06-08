@@ -1,0 +1,35 @@
+---
+- name: Install pyenv
+  ansible.builtin.git:
+    repo: https://github.com/pyenv/pyenv.git
+    dest: "{{ pyenv_root }}"
+    version: master
+  tags:
+    - runtime
+    - pyenv
+
+- name: Set pyenv owner
+  ansible.builtin.file:
+    path: "{{ pyenv_root }}"
+    state: directory
+    owner: "{{ project_user }}"
+    group: "{{ project_group }}"
+    recurse: true
+  tags:
+    - runtime
+    - pyenv
+
+- name: Configure pyenv shell
+  ansible.builtin.blockinfile:
+    path: "/home/{{ project_user }}/.bashrc"
+    create: true
+    owner: "{{ project_user }}"
+    group: "{{ project_group }}"
+    mode: "0644"
+    block: |
+      export PYENV_ROOT="{{ pyenv_root }}"
+      export PATH="$PYENV_ROOT/bin:$PATH"
+      eval "$(pyenv init -)"
+  tags:
+    - runtime
+    - pyenv

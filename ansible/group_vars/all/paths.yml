@@ -1,0 +1,7 @@
+---
+deploy_root: "/var/www/{{ project_name }}/ss"
+releases_path: "{{ deploy_root }}/releases"
+current_path: "{{ deploy_root }}/current"
+shared_path: "{{ deploy_root }}/shared"
+shared_env_path: "{{ shared_path }}/config/.env"
+shared_uploads_path: "{{ shared_path }}/public/uploads"

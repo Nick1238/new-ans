@@ -1,0 +1,42 @@
+---
+- name: Create project directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ project_user }}"
+    group: "{{ project_group }}"
+    mode: "0755"
+  loop:
+    - "{{ deploy_root }}"
+    - "{{ releases_path }}/0"
+    - "{{ shared_path }}"
+    - "{{ shared_path }}/config"
+    - "{{ shared_path }}/logs"
+    - "{{ shared_path }}/public"
+    - "{{ shared_uploads_path }}"
+  tags:
+    - app
+    - layout
+
+- name: Create current symlink
+  ansible.builtin.file:
+    src: "{{ releases_path }}/0"
+    dest: "{{ current_path }}"
+    state: link
+    force: true
+    owner: "{{ project_user }}"
+    group: "{{ project_group }}"
+  tags:
+    - app
+    - layout
+
+- name: Copy env file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../.env"
+    dest: "{{ shared_env_path }}"
+    owner: "{{ project_user }}"
+    group: "{{ project_group }}"
+    mode: "0600"
+  tags:
+    - app
+    - env

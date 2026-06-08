@@ -1,0 +1,196 @@
+---
+- name: Freeze release paths
+  ansible.builtin.set_fact:
+    release_name: "{{ ansible_facts['date_time']['date'] }}-{{ ansible_facts['date_time']['hour'] }}{{ ansible_facts['date_time']['minute'] }}{{ ansible_facts['date_time']['second'] }}"
+    release_path: "{{ releases_path }}/{{ ansible_facts['date_time']['date'] }}-{{ ansible_facts['date_time']['hour'] }}{{ ansible_facts['date_time']['minute'] }}{{ ansible_facts['date_time']['second'] }}"
+  tags:
+    - always
+
+- name: Create release directory
+  ansible.builtin.file:
+    path: "{{ release_path }}"
+    state: directory
+    mode: "0755"
+  tags:
+    - deploy
+    - release
+    - source
+
+- name: Copy project source
+  ansible.posix.synchronize:
+    src: "{{ playbook_dir }}/../"
+    dest: "{{ release_path }}/"
+    rsync_opts:
+      - "--exclude=.git"
+      - "--exclude=.vagrant"
+      - "--exclude=.venv"
+      - "--exclude=ansible"
+      - "--exclude=deploy.yml"
+  tags:
+    - deploy
+    - source
+
+- name: Make symlink for env
+  ansible.builtin.file:
+    src: "{{ shared_env_path }}"
+    dest: "{{ release_path }}/.env"
+    state: link
+    force: true
+  tags:
+    - deploy
+    - shared
+
+- name: Make symlink for uploads
+  ansible.builtin.file:
+    src: "{{ shared_uploads_path }}"
+    dest: "{{ release_path }}/uploads"
+    state: link
+    force: true
+  tags:
+    - deploy
+    - shared
+
+- name: Make symlink for logs
+  ansible.builtin.file:
+    src: "{{ shared_path }}/logs"
+    dest: "{{ release_path }}/logs"
+    state: link
+    force: true
+  tags:
+    - deploy
+    - shared
+
+- name: Install python version
+  ansible.builtin.shell: |
+    export PYENV_ROOT="{{ pyenv_root }}"
+    export PATH="$PYENV_ROOT/bin:$PATH"
+    eval "$(pyenv init -)"
+    pyenv install -s {{ python_version }}
+  args:
+    executable: /bin/bash
+    chdir: "/home/{{ project_user }}"
+  tags:
+    - deploy
+    - runtime
+    - python
+
+- name: Install poetry
+  ansible.builtin.shell: |
+    export PATH="$HOME/.local/bin:$PATH"
+    which poetry || curl -sSL https://install.python-poetry.org | python3 -
+  args:
+    executable: /bin/bash
+  tags:
+    - deploy
+    - runtime
+    - poetry
+
+- name: Install project dependencies
+  ansible.builtin.shell: |
+    export PYENV_ROOT="{{ pyenv_root }}"
+    export PATH="$PYENV_ROOT/bin:$HOME/.local/bin:$PATH"
+    eval "$(pyenv init -)"
+    export POETRY_VIRTUALENVS_IN_PROJECT=1
+    poetry env use "$PYENV_ROOT/versions/{{ python_version }}/bin/python"
+    poetry install --no-root
+  args:
+    executable: /bin/bash
+    chdir: "{{ release_path }}"
+  tags:
+    - deploy
+    - dependencies
+    - poetry
+
+- name: Run migrations
+  ansible.builtin.shell: |
+    export PATH="$HOME/.local/bin:$PATH"
+    poetry run python manage.py migrate
+  args:
+    executable: /bin/bash
+    chdir: "{{ release_path }}"
+  tags:
+    - deploy
+    - migrations
+
+- name: Collect static
+  ansible.builtin.shell: |
+    export PATH="$HOME/.local/bin:$PATH"
+    poetry run python manage.py collectstatic --noinput
+  args:
+    executable: /bin/bash
+    chdir: "{{ release_path }}"
+  tags:
+    - deploy
+    - static
+
+- name: Remove old current symlink
+  ansible.builtin.file:
+    path: "{{ current_path }}"
+    state: absent
+  tags:
+    - deploy
+    - switch
+
+- name: Make symlink for new current
+  ansible.builtin.file:
+    src: "{{ release_path }}"
+    dest: "{{ current_path }}"
+    state: link
+  tags:
+    - deploy
+    - switch
+
+- name: Remove old symlink for virtualenv
+  ansible.builtin.file:
+    path: "{{ shared_path }}/.venv"
+    state: absent
+  tags:
+    - deploy
+    - switch
+
+- name: Make symlink for virtualenv
+  ansible.builtin.file:
+    src: "{{ release_path }}/.venv"
+    dest: "{{ shared_path }}/.venv"
+    state: link
+  tags:
+    - deploy
+    - switch
+
+- name: Reload systemd
+  ansible.builtin.shell: sudo systemctl daemon-reload
+  tags:
+    - deploy
+    - services
+    - gunicorn
+
+- name: Enable gunicorn service
+  ansible.builtin.shell: sudo systemctl enable gunicorn.service
+  tags:
+    - deploy
+    - services
+    - gunicorn
+
+- name: Restart gunicorn service
+  ansible.builtin.shell: sudo systemctl restart gunicorn.service
+  tags:
+    - deploy
+    - services
+    - gunicorn
+
+- name: Reload nginx service
+  ansible.builtin.shell: sudo systemctl reload nginx.service
+  tags:
+    - deploy
+    - services
+    - nginx
+
+- name: Delete previous deploys
+  ansible.builtin.shell: |
+    CURRENT="$(readlink -f {{ current_path }})"
+    find "{{ releases_path }}" -mindepth 1 -maxdepth 1 -type d ! -path "$CURRENT" -exec rm -rf {} +
+  args:
+    executable: /bin/bash
+  tags:
+    - deploy
+    - cleanup

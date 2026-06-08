@@ -1,0 +1,26 @@
+---
+- name: Copy gunicorn service
+  ansible.builtin.template:
+    src: gunicorn.service.j2
+    dest: /etc/systemd/system/gunicorn.service
+    owner: root
+    group: root
+    mode: "0644"
+  tags:
+    - gunicorn
+    - systemd
+
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  tags:
+    - gunicorn
+    - systemd
+
+- name: Enable gunicorn service
+  ansible.builtin.systemd_service:
+    name: gunicorn.service
+    enabled: true
+  tags:
+    - gunicorn
+    - systemd

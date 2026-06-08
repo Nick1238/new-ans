@@ -1,0 +1,141 @@
+---
+- name: Prepare example certificate files on the Ansible controller
+  hosts: localhost
+  gather_facts: false
+
+  vars:
+    tls_controller_dir: /tmp/ansible-learning-tls
+    tls_certificate_source: "{{ tls_controller_dir }}/certificate.pem"
+    tls_private_key_source: "{{ tls_controller_dir }}/private-key.pem"
+    tls_generate_example: true
+
+  tasks:
+    - name: Create temporary certificate directory
+      ansible.builtin.file:
+        path: "{{ tls_controller_dir }}"
+        state: directory
+        mode: "0700"
+      when: tls_generate_example | bool
+
+    - name: Generate self-signed certificate files for the lesson
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - req
+          - -x509
+          - -nodes
+          - -newkey
+          - rsa:2048
+          - -days
+          - "30"
+          - -subj
+          - /CN=new-ans-secondary.local
+          - -keyout
+          - "{{ tls_private_key_source }}"
+          - -out
+          - "{{ tls_certificate_source }}"
+        creates: "{{ tls_certificate_source }}"
+      when: tls_generate_example | bool
+
+    - name: Protect temporary private key
+      ansible.builtin.file:
+        path: "{{ tls_private_key_source }}"
+        mode: "0600"
+      when: tls_generate_example | bool
+
+- name: Configure nginx with certificate files
+  hosts: secondary
+  become: true
+
+  vars:
+    tls_controller_dir: /tmp/ansible-learning-tls
+    tls_certificate_source: "{{ tls_controller_dir }}/certificate.pem"
+    tls_private_key_source: "{{ tls_controller_dir }}/private-key.pem"
+    tls_certificate_path: /etc/nginx/tls/learning-certificate.pem
+    tls_private_key_path: /etc/nginx/tls/learning-private-key.pem
+    tls_server_name: new-ans-secondary.local
+    tls_nginx_config: /etc/nginx/sites-available/learning-tls.conf
+
+  tasks:
+    - name: Install nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+
+    - name: Create nginx TLS directory
+      ansible.builtin.file:
+        path: /etc/nginx/tls
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Copy certificate file
+      ansible.builtin.copy:
+        src: "{{ tls_certificate_source }}"
+        dest: "{{ tls_certificate_path }}"
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Validate nginx configuration
+        - Reload nginx
+
+    - name: Copy private key file
+      ansible.builtin.copy:
+        src: "{{ tls_private_key_source }}"
+        dest: "{{ tls_private_key_path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      notify:
+        - Validate nginx configuration
+        - Reload nginx
+
+    - name: Copy HTTPS nginx configuration
+      ansible.builtin.template:
+        src: templates/tls-files.conf.j2
+        dest: "{{ tls_nginx_config }}"
+        owner: root
+        group: root
+        mode: "0644"
+      notify:
+        - Validate nginx configuration
+        - Reload nginx
+
+    - name: Enable HTTPS nginx configuration
+      ansible.builtin.file:
+        src: "{{ tls_nginx_config }}"
+        dest: /etc/nginx/sites-enabled/learning-tls.conf
+        state: link
+      notify:
+        - Validate nginx configuration
+        - Reload nginx
+
+    - name: Disable default nginx configuration
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify:
+        - Validate nginx configuration
+        - Reload nginx
+
+    - name: Start nginx
+      ansible.builtin.service:
+        name: nginx
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Validate nginx configuration
+      ansible.builtin.command:
+        argv:
+          - nginx
+          - -t
+      changed_when: false
+
+    - name: Reload nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded

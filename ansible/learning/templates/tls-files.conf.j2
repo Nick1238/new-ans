@@ -1,0 +1,23 @@
+server {
+    listen 80 default_server;
+    server_name {{ tls_server_name }};
+
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl default_server;
+    server_name {{ tls_server_name }};
+
+    ssl_certificate {{ tls_certificate_path }};
+    ssl_certificate_key {{ tls_private_key_path }};
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    default_type text/plain;
+
+    location / {
+        return 200 "HTTPS is configured by Ansible on {{ inventory_hostname }}\n";
+    }
+
+    include /etc/nginx/snippets/learning-auth-*.conf;
+}

@@ -1,0 +1,7 @@
+location /private/ {
+    auth_basic "{{ nginx_auth_realm }}";
+    auth_basic_user_file {{ nginx_auth_password_file }};
+
+    alias {{ nginx_auth_content_dir }}/;
+    index index.html;
+}

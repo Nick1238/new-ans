@@ -1,0 +1,61 @@
+---
+- name: Request and renew a Let's Encrypt certificate
+  hosts: "{{ letsencrypt_hosts | default('letsencrypt') }}"
+  become: true
+
+  vars:
+    letsencrypt_domain: ""
+    letsencrypt_email: ""
+    letsencrypt_test_renewal: false
+
+  tasks:
+    - name: Require public domain and contact email
+      ansible.builtin.assert:
+        that:
+          - letsencrypt_domain | length > 0
+          - letsencrypt_email | length > 0
+        fail_msg: Set letsencrypt_domain and letsencrypt_email for a public server
+
+    - name: Install nginx and Certbot nginx plugin
+      ansible.builtin.apt:
+        name:
+          - nginx
+          - certbot
+          - python3-certbot-nginx
+        state: present
+        update_cache: true
+
+    - name: Start nginx for the HTTP-01 challenge
+      ansible.builtin.service:
+        name: nginx
+        enabled: true
+        state: started
+
+    - name: Request certificate and configure nginx
+      ansible.builtin.command:
+        argv:
+          - certbot
+          - --nginx
+          - --non-interactive
+          - --agree-tos
+          - --redirect
+          - --email
+          - "{{ letsencrypt_email }}"
+          - -d
+          - "{{ letsencrypt_domain }}"
+        creates: "/etc/letsencrypt/live/{{ letsencrypt_domain }}/fullchain.pem"
+
+    - name: Enable automatic certificate renewal
+      ansible.builtin.systemd_service:
+        name: certbot.timer
+        enabled: true
+        state: started
+
+    - name: Test automatic renewal
+      ansible.builtin.command:
+        argv:
+          - certbot
+          - renew
+          - --dry-run
+      changed_when: false
+      when: letsencrypt_test_renewal | bool

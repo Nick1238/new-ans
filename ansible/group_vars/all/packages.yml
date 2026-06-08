@@ -1,0 +1,25 @@
+---
+base_packages:
+  - build-essential
+  - ca-certificates
+  - curl
+  - git
+  - libbz2-dev
+  - libffi-dev
+  - liblzma-dev
+  - libncursesw5-dev
+  - libpq-dev
+  - libreadline-dev
+  - libsqlite3-dev
+  - libssl-dev
+  - libxml2-dev
+  - libxmlsec1-dev
+  - lsb-release
+  - python3-pip
+  - python3-venv
+  - rsync
+  - tk-dev
+  - xz-utils
+  - zlib1g-dev
+
+server_packages: "{{ base_packages + ['nginx', 'postgresql', 'postgresql-contrib'] }}"

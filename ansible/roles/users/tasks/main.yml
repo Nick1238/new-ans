@@ -1,0 +1,90 @@
+---
+- name: Create project group
+  ansible.builtin.group:
+    name: "{{ project_group }}"
+    state: present
+  tags:
+    - users
+
+- name: Create project user
+  ansible.builtin.user:
+    name: "{{ project_user }}"
+    group: "{{ project_group }}"
+    password: "{{ project_user_password | password_hash('sha512') }}"
+    shell: /bin/bash
+    create_home: true
+    state: present
+  tags:
+    - users
+
+- name: Create guru user
+  ansible.builtin.user:
+    name: "{{ guru_user }}"
+    password: "{{ guru_user_password | password_hash('sha512') }}"
+    groups: sudo
+    append: true
+    shell: /bin/bash
+    create_home: true
+    state: present
+  tags:
+    - users
+
+- name: Create sudoers rules
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/{{ project_name }}
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+    content: |
+      {{ guru_user }} ALL=(ALL) NOPASSWD:ALL
+      {{ project_user }} ALL=NOPASSWD:/bin/systemctl daemon-reload, /usr/bin/systemctl daemon-reload, /bin/systemctl enable gunicorn.service, /usr/bin/systemctl enable gunicorn.service, /bin/systemctl restart gunicorn.service, /usr/bin/systemctl restart gunicorn.service, /bin/systemctl restart nginx.service, /usr/bin/systemctl restart nginx.service, /bin/systemctl reload nginx.service, /usr/bin/systemctl reload nginx.service
+  tags:
+    - users
+    - sudoers
+
+- name: Create guru ssh directory
+  ansible.builtin.file:
+    path: "/home/{{ guru_user }}/.ssh"
+    state: directory
+    owner: "{{ guru_user }}"
+    group: "{{ guru_user }}"
+    mode: "0700"
+  tags:
+    - users
+    - ssh
+
+- name: Add ssh keys for guru user
+  ansible.builtin.lineinfile:
+    path: "/home/{{ guru_user }}/.ssh/authorized_keys"
+    line: "{{ lookup('ansible.builtin.file', ssh_public_key_path) }}"
+    create: true
+    owner: "{{ guru_user }}"
+    group: "{{ guru_user }}"
+    mode: "0600"
+  tags:
+    - users
+    - ssh
+
+- name: Create project ssh directory
+  ansible.builtin.file:
+    path: "/home/{{ project_user }}/.ssh"
+    state: directory
+    owner: "{{ project_user }}"
+    group: "{{ project_group }}"
+    mode: "0700"
+  tags:
+    - users
+    - ssh
+
+- name: Add ssh keys for project user
+  ansible.builtin.lineinfile:
+    path: "/home/{{ project_user }}/.ssh/authorized_keys"
+    line: "{{ lookup('ansible.builtin.file', ssh_public_key_path) }}"
+    create: true
+    owner: "{{ project_user }}"
+    group: "{{ project_group }}"
+    mode: "0600"
+  tags:
+    - users
+    - ssh

@@ -1,0 +1,45 @@
+---
+- name: Copy nginx config
+  ansible.builtin.template:
+    src: app.conf.j2
+    dest: "/etc/nginx/sites-available/{{ project_name }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Validate nginx config
+    - Reload nginx
+  tags:
+    - nginx
+    - nginx_config
+
+- name: Enable nginx config
+  ansible.builtin.file:
+    src: "/etc/nginx/sites-available/{{ project_name }}.conf"
+    dest: "/etc/nginx/sites-enabled/{{ project_name }}.conf"
+    state: link
+  notify:
+    - Validate nginx config
+    - Reload nginx
+  tags:
+    - nginx
+    - nginx_config
+
+- name: Disable default nginx config
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify:
+    - Validate nginx config
+    - Reload nginx
+  tags:
+    - nginx
+    - nginx_config
+
+- name: Start nginx
+  ansible.builtin.service:
+    name: nginx
+    enabled: true
+    state: started
+  tags:
+    - nginx

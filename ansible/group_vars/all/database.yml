@@ -1,0 +1,4 @@
+---
+postgres_db: newans_db
+postgres_user: user
+postgres_password: "1234"

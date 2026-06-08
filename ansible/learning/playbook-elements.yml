@@ -1,0 +1,101 @@
+---
+- name: Explore common playbook elements
+  hosts: secondary
+  gather_facts: true
+
+  vars:
+    lesson_dir: /tmp/ansible-playbook-elements
+    lesson_files:
+      - variables.txt
+      - loops.txt
+    force_lesson_failure: false
+
+  pre_tasks:
+    - name: Show play context before tasks
+      ansible.builtin.debug:
+        msg:
+          - "host={{ inventory_hostname }}"
+          - "os={{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
+      tags:
+        - always
+
+  tasks:
+    - name: Manage lesson files
+      block:
+        - name: Create lesson directory
+          ansible.builtin.file:
+            path: "{{ lesson_dir }}"
+            state: directory
+            mode: "0755"
+
+        - name: Create files from a loop
+          ansible.builtin.copy:
+            dest: "{{ lesson_dir }}/{{ item }}"
+            content: |
+              item={{ item }}
+              host={{ inventory_hostname }}
+              project={{ project_name }}
+            mode: "0644"
+          loop: "{{ lesson_files }}"
+          notify: Report lesson file changes
+      tags:
+        - files
+
+    - name: Read kernel name without marking a change
+      ansible.builtin.command:
+        argv:
+          - uname
+          - -s
+      register: kernel_name
+      changed_when: false
+      check_mode: false
+      tags:
+        - inspect
+
+    - name: Show registered command result
+      ansible.builtin.debug:
+        msg: "kernel={{ kernel_name.stdout }}"
+      when: kernel_name.rc == 0
+      tags:
+        - inspect
+
+    - name: Show fact-based condition result
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} belongs to the Debian OS family"
+      when: ansible_facts["os_family"] == "Debian"
+      tags:
+        - facts
+
+    - name: Demonstrate block rescue and always
+      block:
+        - name: Optionally trigger a controlled failure
+          ansible.builtin.assert:
+            that:
+              - "not (force_lesson_failure | bool)"
+            fail_msg: Controlled failure requested by force_lesson_failure
+
+        - name: Run when the block has no failure
+          ansible.builtin.debug:
+            msg: Main block completed
+      rescue:
+        - name: Handle the controlled failure
+          ansible.builtin.debug:
+            msg: Rescue handled the controlled failure
+      always:
+        - name: Always finish the block
+          ansible.builtin.debug:
+            msg: Always runs after block or rescue
+      tags:
+        - flow
+
+  handlers:
+    - name: Report lesson file changes
+      ansible.builtin.debug:
+        msg: Handler ran because a managed file changed
+
+  post_tasks:
+    - name: Show play completion after tasks and handlers
+      ansible.builtin.debug:
+        msg: Playbook elements lesson completed
+      tags:
+        - always
